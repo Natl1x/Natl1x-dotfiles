@@ -11,6 +11,7 @@ xdg-desktop-portal-gtk
 polkit-gnome
 gnome-keyring
 hyprsunset
+gammastep
 sddm
 
 # Qt runtime for quickshell
@@ -101,6 +102,7 @@ python-gobject
 python-evdev
 python-py7zr
 python-pipx
+python-pyqt6
 
 # Gaming panel
 lact

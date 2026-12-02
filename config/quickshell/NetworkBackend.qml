@@ -28,18 +28,21 @@ command: ["bash", "-c",
   "wifi_hw=$(nmcli -t -f wifi radio 2>/dev/null | head -1); " +
   "wifi_ssid=$(nmcli -t -f active,ssid dev wifi 2>/dev/null | awk -F: '/^yes/{print $2}'); " +
   "ip=$(ip route get 1.1.1.1 2>/dev/null | awk '/src/{print $7;exit}'); " +
-  "printf '%s\\t%s\\t%s\\t%s' \"$eth\" \"${wifi_hw:-none}\" \"${wifi_ssid:-}\" \"${ip:-}\""
+  "route_dev=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
+  "route_type=$(nmcli -g GENERAL.TYPE device show \"$route_dev\" 2>/dev/null | head -1); " +
+  "printf '%s\\t%s\\t%s\\t%s\\t%s' \"$eth\" \"${wifi_hw:-none}\" \"${wifi_ssid:-}\" \"${ip:-}\" \"${route_type:-}\""
 ]
 running: true
 stdout: SplitParser {
 onRead: (line) => {
 var parts = line.split("\t");
-if (parts.length >= 4) {
+if (parts.length >= 5) {
   globalState.netEthCount    = parseInt(parts[0]) || 0;
   globalState.netWifiEnabled = parts[1].trim() === "enabled";
   globalState.netWifiHw      = parts[1].trim() !== "none";
   globalState.netWifi        = parts[2];
   globalState.netIP          = parts[3];
+  globalState.netPrimaryEthernet = parts[4].trim() === "ethernet";
   globalState.wifiRadioBusy  = false;
   // Real state arrived: drop the optimistic value
   globalState.wifiPendingOn  = -1;

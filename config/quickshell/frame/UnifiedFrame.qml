@@ -87,6 +87,10 @@ PanelWindow {
     property int islandSearchResultCount: 0
     property bool searchResultsHovered: false
     property Item islandSearchResultsItem: null
+    // The vertical search field lives in IslandSearchResults.qml. Keep a
+    // reference here because BarSearchButton.qml is a separate component and
+    // cannot see that file-local id directly.
+    property Item islandSearchFieldHolder: null
     function syncSearchCount(force) {
         var raw = searchResultCountRaw;
         if (force || raw >= islandSearchResultCount) { searchShrinkTimer.stop(); islandSearchResultCount = raw; }

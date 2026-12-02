@@ -87,6 +87,9 @@ link_configs() {
     info "Linking configs"
     for d in "${CONFIGS[@]}"; do link "$REPO/config/$d" "$HOME/.config/$d"; done
     for f in "${HOME_FILES[@]}"; do link "$REPO/home/$f" "$HOME/$f"; done
+    for f in "$REPO"/home/.local/bin/*; do link "$f" "$HOME/.local/bin/$(basename "$f")"; done
+    for f in "$REPO"/home/.local/share/dota-colors/*; do link "$f" "$HOME/.local/share/dota-colors/$(basename "$f")"; done
+    link "$REPO/home/.config/systemd/user/winter-brightness.service" "$HOME/.config/systemd/user/winter-brightness.service"
     # every script with a shebang (in case the copy lost its permissions)
     while IFS= read -r -d '' f; do
         [[ "$(head -c2 "$f")" == '#!' ]] && run chmod +x "$f"
@@ -135,6 +138,8 @@ RULES
     for s in NetworkManager bluetooth power-profiles-daemon lactd; do
         run sudo systemctl enable --now "$s" || warn "could not enable $s"
     done
+    run systemctl --user daemon-reload
+    run systemctl --user enable --now winter-brightness.service || warn "could not enable winter-brightness"
     run systemctl --user enable --now ydotool 2>/dev/null || warn "could not enable ydotool (user)"
     if ! systemctl is-enabled display-manager.service >/dev/null 2>&1; then
         run sudo systemctl enable sddm

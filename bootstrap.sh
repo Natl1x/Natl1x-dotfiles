@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Downloads the dotfiles into ~/dotfiles (or updates them) and runs install.sh.
-#   bash <(curl -fsSL https://raw.githubusercontent.com/sarodscommits/IridumShell-IridiumDots/main/bootstrap.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/Natl1x/Natl1x-dotfiles/main/bootstrap.sh)
 # Extra arguments are passed to install.sh (e.g. --skip-packages, --dry-run).
 # Env: DOTFILES_DIR (default ~/dotfiles), DOTFILES_BRANCH (default main).
 set -euo pipefail
 
-REPO_SLUG="sarodscommits/IridumShell-IridiumDots"
+REPO_SLUG="Natl1x/Natl1x-dotfiles"
 REPO_URL="https://github.com/$REPO_SLUG.git"
 DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
 BRANCH="${DOTFILES_BRANCH:-main}"

@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Live Dota 2 screen filters. Independent approximations of Freestyle effects."""
+import json
+import os
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path.home()/'.local/share/dota-colors'))
+from filters import FILTERS, clean_filter, new_filter, shader_source
+from PyQt6.QtCore import QProcess, QTimer, Qt
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QGroupBox,
+    QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider, QSpinBox,
+    QVBoxLayout, QWidget)
+
+ROOT = Path.home()
+SHADER = ROOT/'.config/hypr/shaders/dota-warm.frag'
+STATE = ROOT/'.config/hypr/dota-filters.json'
+LEGACY = ROOT/'.config/hypr/dota-colors.json'
+
+
+def atomic_write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix+'.tmp')
+    temporary.write_text(content)
+    os.replace(temporary, path)
+
+
+def load_state():
+    color = new_filter('color')
+    color['values']['vibrance'] = 15
+    light = new_filter('light')
+    light['values']['contrast'] = 8
+    details = new_filter('details')
+    details['values']['sharpen'] = 25
+    state = {
+        'version': 2,
+        'active': 0,
+        'enabled': True,
+        'profiles': [[color, light, details], [], []],
+    }
+    try:
+        saved = json.loads(STATE.read_text())
+        state['active'] = max(0, min(2, int(saved.get('active', 0))))
+        state['enabled'] = bool(saved.get('enabled', True))
+        for i, stack in enumerate(saved.get('profiles', [])[:3]):
+            # A saved profile replaces the starter profile.  Previously its
+            # filters were appended to the starters on every launch, so the
+            # first profile acquired duplicate stages and became slower/stronger
+            # than the controls displayed.
+            state['profiles'][i] = []
+            seen = set()
+            if not isinstance(stack, list):
+                continue
+            for item in stack[:len(FILTERS)]:
+                clean = clean_filter(item)
+                if clean and clean['kind'] not in seen:
+                    state['profiles'][i].append(clean)
+                    seen.add(clean['kind'])
+    except (OSError, ValueError, TypeError, AttributeError, OverflowError):
+        # Keep the previous settings file and shader intact until the first edit.
+        try:
+            old = json.loads(LEGACY.read_text())
+            color, light = new_filter('color'), new_filter('light')
+            color['values'].update(temperature=max(-100,min(100,int(old['temperature']))), vibrance=10)
+            import math
+            light['values'].update(contrast=round(math.log2(max(.5,float(old['contrast'])/100))*100),
+                                   exposure=round(math.log2(max(.5,float(old['brightness'])/100))*50))
+            state['profiles'][0] = [color, light]
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    return state
+
+
+class Controls(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.state = load_state()
+        self.setWindowTitle('Dota 2 · Game Filters')
+        self.resize(520, 760)
+        self.setMinimumWidth(470)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(120)
+        self.timer.timeout.connect(self.apply)
+        self.process = QProcess(self)
+        self.process.finished.connect(self.applied)
+        self.process.errorOccurred.connect(self.failed)
+        self.timeout = QTimer(self)
+        self.timeout.setSingleShot(True)
+        self.timeout.setInterval(5000)
+        self.timeout.timeout.connect(self.process.kill)
+        layout = QVBoxLayout(self)
+        title = QLabel('GAME FILTERS  /  DOTA 2')
+        title.setStyleSheet('font-size:21px; font-weight:700; color:#93cf50')
+        layout.addWidget(title)
+        note = QLabel('Власні ефекти у стилі Freestyle. Алгоритми й шкали можуть\nвідрізнятися від NVIDIA. RTX і глибина сцени не підтримуються.')
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        row = QHBoxLayout()
+        self.profile = QComboBox()
+        self.profile.addItems(['Стиль 1', 'Стиль 2', 'Стиль 3'])
+        self.profile.setCurrentIndex(self.state['active'])
+        self.profile.currentIndexChanged.connect(self.switch_profile)
+        row.addWidget(self.profile)
+        self.enabled = QCheckBox('Фільтри увімкнено')
+        self.enabled.setChecked(self.state['enabled'])
+        self.enabled.toggled.connect(self.toggle_all)
+        row.addWidget(self.enabled)
+        layout.addLayout(row)
+        row = QHBoxLayout()
+        self.choices = QComboBox()
+        for key, (name, _) in FILTERS.items():
+            self.choices.addItem(name, key)
+        row.addWidget(self.choices, 1)
+        add = QPushButton('+ Додати фільтр')
+        add.clicked.connect(self.add_filter)
+        row.addWidget(add)
+        layout.addLayout(row)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        self.container = QWidget()
+        self.cards = QVBoxLayout(self.container)
+        self.cards.setAlignment(Qt.AlignmentFlag.AlignTop)
+        scroll.setWidget(self.container)
+        layout.addWidget(scroll, 1)
+        self.status = QLabel('Зміни застосовуються одразу та зберігаються автоматично.')
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        self.setStyleSheet('''
+            QWidget { background:#202225; color:#ededed; font-size:13px; }
+            QGroupBox { border:1px solid #464a50; border-radius:7px; margin-top:9px; padding-top:12px; }
+            QGroupBox::title { subcontrol-origin:margin; left:10px; }
+            QPushButton,QComboBox,QSpinBox { background:#30343a; padding:6px; border:1px solid #4b5058; border-radius:4px; }
+            QPushButton:hover { border-color:#93cf50; }
+            QSlider::groove:horizontal { height:5px; background:#4b5058; }
+            QSlider::sub-page:horizontal { background:#82bc3f; }
+            QSlider::handle:horizontal { width:14px; margin:-5px 0; background:#b2e770; border-radius:6px; }
+        ''')
+        self.rebuild()
+        # Generate the default shader immediately on first launch. Without this,
+        # an empty state left Dota's configured shader path pointing to no file.
+        QTimer.singleShot(0, self.apply)
+
+    @property
+    def stack(self):
+        return self.state['profiles'][self.state['active']]
+
+    def changed(self):
+        self.timer.start()
+
+    def toggle_all(self, enabled):
+        self.state['enabled'] = enabled
+        self.changed()
+
+    def switch_profile(self, index):
+        self.state['active'] = index
+        self.rebuild()
+        self.changed()
+
+    def add_filter(self):
+        kind = self.choices.currentData()
+        if any(item['kind'] == kind for item in self.stack):
+            self.status.setText('Цей фільтр уже додано до стилю.')
+            return
+        self.stack.append(new_filter(kind))
+        self.rebuild()
+        self.changed()
+
+    def remove_filter(self, index):
+        self.stack.pop(index)
+        self.rebuild()
+        self.changed()
+
+    def move_filter(self, index, direction):
+        target = index+direction
+        if 0 <= target < len(self.stack):
+            self.stack[index], self.stack[target] = self.stack[target], self.stack[index]
+            self.rebuild()
+            self.changed()
+
+    def reset_filter(self, index):
+        item = self.stack[index]
+        fresh = new_filter(item['kind'])
+        fresh['enabled'] = item['enabled']
+        self.stack[index] = fresh
+        self.rebuild()
+        self.changed()
+
+    def set_value(self, item, key, value):
+        item['values'][key] = value
+        self.changed()
+
+    def set_enabled(self, item, enabled):
+        item['enabled'] = enabled
+        self.changed()
+
+    def rebuild(self):
+        while self.cards.count():
+            item = self.cards.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        if not self.stack:
+            self.cards.addWidget(QLabel('Стиль порожній — оригінальне зображення.\nДодай фільтр зі списку зверху.'))
+        for index, item in enumerate(self.stack):
+            name, parameters = FILTERS[item['kind']]
+            group = QGroupBox(name)
+            group.setCheckable(True)
+            group.setChecked(item['enabled'])
+            group.toggled.connect(lambda enabled, it=item: self.set_enabled(it, enabled))
+            box = QVBoxLayout(group)
+            row = QHBoxLayout()
+            for text, action in [('↑', lambda _, i=index: self.move_filter(i,-1)),
+                                 ('↓', lambda _, i=index: self.move_filter(i,1)),
+                                 ('Скинути', lambda _, i=index: self.reset_filter(i)),
+                                 ('Видалити', lambda _, i=index: self.remove_filter(i))]:
+                button = QPushButton(text)
+                button.clicked.connect(action)
+                row.addWidget(button)
+            box.addLayout(row)
+            for key, label, low, high, _ in parameters:
+                row = QHBoxLayout()
+                row.addWidget(QLabel(label), 1)
+                number = QSpinBox()
+                number.setRange(low, high)
+                number.setValue(item['values'][key])
+                number.setMinimumWidth(76)
+                row.addWidget(number)
+                box.addLayout(row)
+                slider = QSlider(Qt.Orientation.Horizontal)
+                slider.setRange(low, high)
+                slider.setValue(item['values'][key])
+                slider.setAccessibleName(label)
+                slider.valueChanged.connect(number.setValue)
+                number.valueChanged.connect(slider.setValue)
+                number.valueChanged.connect(lambda value, it=item, k=key: self.set_value(it,k,value))
+                box.addWidget(slider)
+            self.cards.addWidget(group)
+
+    def save(self):
+        atomic_write(SHADER, shader_source(self.stack, self.state['enabled']))
+        atomic_write(STATE, json.dumps(self.state, ensure_ascii=False, indent=2)+'\n')
+
+    def apply(self):
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.timer.start()
+            return
+        try:
+            self.save()
+        except OSError as error:
+            self.status.setText(f'Не вдалося зберегти: {error}')
+            return
+        # The plugin normally notices a new mtime itself, but its cache stores
+        # mtimes with one-second precision. Rapid slider changes can therefore
+        # otherwise leave the old shader active until the next second. Its Lua
+        # function does reload correctly through `hyprctl dispatch`; Hyprland
+        # reports a non-zero exit afterwards because Lua functions have no
+        # dispatcher return value, which `applied` handles below.
+        self.status.setText('Застосування…')
+        self.process.start('hyprctl', [
+            'dispatch', 'hl.plugin.HyprWindowShade.reloadshaders()'])
+        self.timeout.start()
+
+    def applied(self, code, _status):
+        self.timeout.stop()
+        output = bytes(self.process.readAllStandardOutput()).decode(errors='replace').strip()
+        error = bytes(self.process.readAllStandardError()).decode(errors='replace').strip()
+        reply = '\n'.join((output, error)).lower()
+        # `hl.dispatch: expected a dispatcher` is Hyprland's documented reply
+        # after a Lua plugin function has already run successfully.
+        lua_call_completed = 'expected a dispatcher' in reply
+        if (code == 0 and (not output or output.lower() == 'ok')) or lua_call_completed:
+            self.status.setText('Застосовано ✓ · Збережено автоматично')
+        else:
+            self.status.setText('Збережено, але фільтр не оновлено: '+(error or output or 'перевір плагін HyprWindowShade'))
+
+    def failed(self, _error):
+        self.timeout.stop()
+        self.status.setText('Не вдалося запустити hyprctl: '+self.process.errorString())
+
+    def closeEvent(self, event):
+        if self.timer.isActive():
+            try:
+                self.save()
+            except OSError as error:
+                event.ignore()
+                self.status.setText(f'Не вдалося зберегти: {error}')
+                return
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.kill()
+            self.process.waitForFinished(500)
+        event.accept()
+
+
+if __name__ == '__main__':
+    app = QApplication(sys.argv)
+    window = Controls()
+    window.show()
+    sys.exit(app.exec())

@@ -1,4 +1,6 @@
-# Iridium Shell — Hyprland + Quickshell dotfiles 
+# Natl1x dotfiles — Iridium Shell / Hyprland + Quickshell
+
+Personal fork of [Iridium Shell](https://github.com/sarodscommits/IridumShell-IridiumDots-BETA), with local changes for NVIDIA GPU telemetry, window navigation, networking, brightness and Dota 2 filters. Original authorship and the MIT license are retained.
 o algo
 
 ## Important notice: 
@@ -20,7 +22,7 @@ Yeayeayeayeayea, I’m a fk vibecoder
 One line (clones into `~/dotfiles`, or updates it, then runs the installer):
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/sarodscommits/IridumShell-IridiumDots/main/bootstrap.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Natl1x/Natl1x-dotfiles/main/bootstrap.sh)
 ```
 
 Arguments after `bootstrap.sh` are passed to `install.sh`. Running it again pulls the
@@ -39,7 +41,7 @@ Options:
 What the installer does:
 
 1. Installs `packages/pacman.txt`, `yay` (if missing), `packages/aur.txt` and `packages/pipx.txt`.
-2. Symlinks `config/*` into `~/.config/` and `home/.bashrc` into `~/`.
+2. Symlinks `config/*` into `~/.config/`, `home/.bashrc` into `~/`, and the custom tools and service from `home/` into `~/.local/` and `~/.config/systemd/user/`.
    Existing files are moved to `~/.dotfiles-backup/<date>/`.
 3. Creates `~/Wallpapers` and the cache folders the shell uses.
 4. Adds you to the `input` and `i2c` groups, loads `i2c-dev`, enables NetworkManager,
@@ -57,12 +59,20 @@ config/fastfetch    fetch
 config/yazi         file manager (TUI)
 config/MangoHud     FPS logging for the gaming panel
 home/.bashrc
+home/.local/bin/  custom Dota filter and brightness tools
+home/.local/share/dota-colors/  Dota shader generator
+home/.config/systemd/user/  brightness service
 packages/           pacman / AUR / pipx lists
 ```
 
 Files the shell generates per machine (`hypr/monitors.lua`, `hypr/keyboard.lua`,
 `hypr/appearance.lua`, `quickshell/prefs.json`, colors…) are git-ignored; `hyprland.lua`
 falls back to defaults when they're missing.
+
+The Dota 2 filter editor is included in `home/.local/bin/dota-colors`. Its live
+shader reload requires the separately installed HyprWindowShade plugin at
+`~/.local/share/hyprland/plugins/HyprWindowShade.so`. The brightness service uses
+Gammastep on the internal `eDP-1` display; adjust its output name for another panel.
 
 ## Wallpapers
 

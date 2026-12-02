@@ -8,6 +8,8 @@ import ".."
 LauncherServices {
     property alias fetchProcess: fetchProcess
     property alias sysMonHist: sysMonHist
+    property int gpuFallbackTemp: -1
+    property int gpuLactTemp: -1
 
     Process {
         id: sysProcess
@@ -65,15 +67,27 @@ LauncherServices {
         "fi; " +
         "[ -n \"$cputemp\" ] && printf 'CPUTEMP:%.0f\\n' \"$cputemp\"; " +
         "if command -v nvidia-smi >/dev/null 2>&1; then " +
-        "  IFS=', ' read -r gu gt <<< \"$(nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1)\"; " +
-        "  [ -n \"$gu\" ] && echo \"GPUPCT:$gu\"; " +
-        "  [ -n \"$gt\" ] && echo \"GPUTEMP:$gt\"; " +
-        "else " +
-        "  busy=$(cat /sys/class/drm/card0/device/gpu_busy_percent 2>/dev/null); " +
-        "  [ -n \"$busy\" ] && echo \"GPUPCT:$busy\"; " +
-        "  gt=$(sensors 2>/dev/null | grep -m1 -iE 'edge|junction' | grep -oP '[0-9.]+(?=°C)' | head -1); " +
-        "  [ -n \"$gt\" ] && printf 'GPUTEMP:%.0f\\n' \"$gt\"; " +
-        "fi"
+        "  gpu=$(nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1); " +
+        "  IFS=', ' read -r gu gt <<< \"$gpu\"; " +
+        "  [[ $gu =~ ^[0-9]+$ ]] && echo \"GPUPCT:$gu\"; " +
+        "  [[ $gt =~ ^[0-9]+([.][0-9]+)?$ ]] && echo \"GPUTEMP:$gt\"; " +
+        "fi; " +
+        "if ! [[ $gu =~ ^[0-9]+$ ]] || ! [[ $gt =~ ^[0-9]+([.][0-9]+)?$ ]]; then " +
+        "  for hw in /sys/class/drm/card*/device/hwmon/hwmon*; do " +
+        "    [ -r \"$hw/name\" ] || continue; " +
+        "    case $(cat \"$hw/name\") in amdgpu|nouveau|nvidia|i915|xe) ;; *) continue ;; esac; " +
+        "    if ! [[ $gu =~ ^[0-9]+$ ]]; then " +
+        "      busy=$(cat \"$hw/../../gpu_busy_percent\" 2>/dev/null); " +
+        "      if [[ $busy =~ ^[0-9]+$ ]]; then gu=$busy; echo \"GPUPCT:$gu\"; fi; " +
+        "    fi; " +
+        "    if ! [[ $gt =~ ^[0-9]+([.][0-9]+)?$ ]]; then " +
+        "      milli=$(cat \"$hw/temp1_input\" 2>/dev/null); " +
+        "      if [[ $milli =~ ^[0-9]+$ ]]; then gt=$(( (milli + 500) / 1000 )); echo \"GPUTEMP:$gt\"; fi; " +
+        "    fi; " +
+        "    [[ $gu =~ ^[0-9]+$ && $gt =~ ^[0-9]+([.][0-9]+)?$ ]] && break; " +
+        "  done; " +
+        "fi; " +
+        "[[ $gt =~ ^[0-9]+([.][0-9]+)?$ ]] || echo 'GPUTEMP:-1'"
         ]
         running: false
         stdout: SplitParser {
@@ -87,13 +101,13 @@ LauncherServices {
                 else if (key === "DISKTOTAL") globalState.diskTotalStr = val;
                 else if (key === "CPUTEMP")   { var ct = parseInt(val); if (!isNaN(ct)) globalState.cpuTemp = ct; }
                 else if (key === "GPUPCT" && !globalState.gpuLactOk)    { var gp = parseInt(val); if (!isNaN(gp)) globalState.gpuPercent = gp; }
-                else if (key === "GPUTEMP" && !globalState.gpuLactOk)   { var gtp = parseInt(val); if (!isNaN(gtp)) globalState.gpuTemp = gtp; }
+                else if (key === "GPUTEMP") { var gtp = parseFloat(val); if (!isNaN(gtp)) { gpuFallbackTemp = gtp < 0 ? -1 : Math.round(gtp); if (gpuLactTemp < 0) globalState.gpuTemp = gpuFallbackTemp; } }
             }
         }
     }
 
     Timer {
-        interval: (globalState.monitorStatsVisible || ((globalState.gpuWidgetEnabled || globalState.sysWidgetEnabled) && !globalState.gpuLactOk)) ? 3000 : 30000
+        interval: (globalState.monitorStatsVisible || ((globalState.gpuWidgetEnabled || globalState.sysWidgetEnabled) && gpuLactTemp < 0)) ? 3000 : 30000
         repeat: true; triggeredOnStart: true
         running: globalState.monitorStatsVisible || ((globalState.diskWidgetEnabled || globalState.gpuWidgetEnabled || globalState.sysWidgetEnabled) && !globalState.lockScreenActive)
         onTriggered: if (!sysExtraProcess.running) sysExtraProcess.running = true
@@ -202,9 +216,17 @@ LauncherServices {
             globalState.gpuName         = s.name || "";
             if (typeof s.busy === "number") globalState.gpuPercent = s.busy;
             var edge = num(t.edge);
-            if (edge >= 0) globalState.gpuTemp = Math.round(edge);
-            globalState.gpuTempJunction = Math.round(num(t.junction));
-            globalState.gpuTempMem      = Math.round(num(t.mem));
+            if (edge < 0) edge = num(t.GPU);
+            if (edge < 0) edge = num(t.gpu);
+            if (edge < 0) edge = num(t.junction);
+            gpuLactTemp = edge >= 0 ? Math.round(edge) : -1;
+            globalState.gpuTemp = gpuLactTemp >= 0 ? gpuLactTemp : gpuFallbackTemp;
+            var hotspot = num(t.junction);
+            if (hotspot < 0) hotspot = num(t["GPU Hotspot"]);
+            globalState.gpuTempJunction = Math.round(hotspot);
+            var memory = num(t.mem);
+            if (memory < 0) memory = num(t.VRAM);
+            globalState.gpuTempMem = Math.round(memory);
             globalState.gpuVramUsedMb   = num(s.vram_used);
             globalState.gpuVramTotalMb  = num(s.vram_total);
             globalState.gpuPowerW       = num(s.power);
@@ -214,7 +236,7 @@ LauncherServices {
             globalState.gpuFanRpm       = num(s.fan_rpm);
             globalState.gpuFanPercent   = num(s.fan_pct);
         }
-        onUnavailable: (reason) => { globalState.gpuLactOk = false; }
+        onUnavailable: (reason) => { globalState.gpuLactOk = false; gpuLactTemp = -1; globalState.gpuTemp = gpuFallbackTemp; }
     }
 
     QtObject {

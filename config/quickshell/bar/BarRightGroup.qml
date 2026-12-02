@@ -59,9 +59,9 @@ RowLayout {
         EBarSlot { anchors.fill: parent; active: netBulgePopup.isOpen && globalState.netBulgeKind === "wifi"; hovered: wifiBtnHover.hovered }
         FadeIcon {
             anchors.centerIn: parent
-            text: globalState.netWifiEnabled ? "\ue1d8" : "\ue1da"
+            text: globalState.netPrimaryEthernet ? "\ue1b1" : (globalState.netWifiEnabled ? "\ue1d8" : "\ue1da")
             font.family: "Material Symbols Rounded"; font.pixelSize: 15
-            color: globalState.netWifiEnabled ? pal.primary : pal.muted
+            color: (globalState.netPrimaryEthernet || globalState.netWifiEnabled) ? pal.primary : pal.muted
             opacity: globalState.glassMode ? 0.88 : 1.0
             Behavior on color { M3ColorAnim {} }
         }

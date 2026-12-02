@@ -240,17 +240,17 @@
 ; waveform = 0
 
 [color]
-background = '#141414'
+background = '#131416'
 
 
 # Activamos el gradiente
 gradient = 1
 
-gradient_color_1 = '#ebebeb'
+gradient_color_1 = '#e9eaec'
 
-gradient_color_2 = '#a9a9a9'
+gradient_color_2 = '#a2a6b0'
 
-gradient_color_3 = '#565656'
+gradient_color_3 = '#4f545d'
 
 [smoothing]
 

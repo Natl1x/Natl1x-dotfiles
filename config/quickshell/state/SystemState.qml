@@ -36,6 +36,7 @@ AppearanceState {
     property int  rawBrightness:    80
     property string netWifi:        ""
     property int    netEthCount:    0
+    property bool   netPrimaryEthernet: false
     property bool   netWifiEnabled: true
     property bool   netWifiHw:      false
     property string netIP:          ""

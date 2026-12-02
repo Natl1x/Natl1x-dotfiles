@@ -17,7 +17,7 @@ import socket
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hypr_ipc import (hyprctl_json, move_focus, move_window_exact_lua, focus_window,
-                       batch_async, desktop_lock, _load_peek_state, _save_peek_state)
+                       batch, desktop_lock, _load_peek_state, _save_peek_state)
 RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"  # per-user; /tmp is shared between users
 
 PROTECTED_APPS = ['brave-browser', 'chromium', 'chromium-browser', 'google-chrome',
@@ -55,7 +55,12 @@ def get_monitor_center():
     monitors = hyprctl_json(["monitors"]) or []
     for m in monitors:
         if m.get("focused"):
-            return m["x"] + m["width"] // 2, m["y"] + m["height"] // 2
+            # Output dimensions are physical; window positions are logical.
+            scale = float(m.get("scale") or 1.0)
+            width, height = m["width"], m["height"]
+            if int(m.get("transform", 0)) % 2:
+                width, height = height, width
+            return m["x"] + width / scale / 2, m["y"] + height / scale / 2
     return 960, 540
 
 
@@ -173,7 +178,7 @@ def pan_to_window(floating, target_addr, center_x, center_y):
         wx, wy = positions[w["address"]]
         exprs.append(move_window_exact_lua(int(wx + dx), int(wy + dy), w["address"]))
 
-    batch_async(exprs)
+    batch(exprs)
     notify_parallax(dx, dy)
 
     if not is_protected(target):
@@ -207,19 +212,16 @@ def main():
             return
 
         # ── modo flotante ──────────────────────────────────────
-        if len(floating) <= 1:
+        if not floating:
             return
 
         center_x, center_y = get_monitor_center()
         focused = hyprctl_json(["activewindow"])
 
-        window_near_center = any(
-            abs(get_window_center(w)[0] - center_x) < 100 and
-            abs(get_window_center(w)[1] - center_y) < 100
-            for w in floating
-        )
-
-        if not focused or not focused.get("address") or not window_near_center:
+        # A zoom changes the viewport center, not which window is active.
+        focused = next((w for w in floating
+                        if w["address"] == (focused or {}).get("address")), None)
+        if focused is None:
             closest = min(
                 floating,
                 key=lambda w: (
@@ -232,7 +234,8 @@ def main():
             return
 
         current_bounds = get_window_bounds(focused)
-        target = find_target(floating, current_bounds, (center_x, center_y), direction)
+        candidates = [w for w in floating if w["address"] != focused["address"]]
+        target = find_target(candidates, current_bounds, get_window_center(focused), direction)
         if target:
             pan_to_window(floating, target["address"], center_x, center_y)
 

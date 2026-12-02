@@ -1,0 +1,10 @@
+[Unit]
+Description=Winter Glass NVIDIA software brightness
+PartOf=graphical-session.target
+After=graphical-session.target
+[Service]
+ExecStart=%h/.local/bin/winter-brightness serve
+Restart=on-failure
+RestartSec=2
+[Install]
+WantedBy=graphical-session.target

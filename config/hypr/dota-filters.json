@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "active": 0,
+  "enabled": true,
+  "profiles": [
+    [
+      {
+        "kind": "color",
+        "enabled": true,
+        "values": {
+          "tint": 0,
+          "intensity": 0,
+          "temperature": 0,
+          "vibrance": 90
+        }
+      }
+    ],
+    [],
+    []
+  ]
+}

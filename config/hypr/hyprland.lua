@@ -63,6 +63,7 @@ end
 
 
 hl.on("hyprland.start", function()
+    hl.exec_cmd("hyprctl plugin load ~/.local/share/hyprland/plugins/HyprWindowShade.so")
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=Hyprland")
     hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 
@@ -97,10 +98,38 @@ hl.window_rule({
     opacity = tostring(appearance.kitty_opacity or 1.0),
 })
 
+-- Match Spotify's glass opacity to the terminal and the shell's appearance setting.
+hl.window_rule({
+    name    = "spotify-transparency",
+    match   = { class = "^(Spotify|spotify)$" },
+    opacity = tostring(appearance.kitty_opacity or 1.0),
+})
+
+hl.window_rule({
+    name    = "telegram-transparency",
+    match   = { class = "^(org[.]telegram[.]desktop|TelegramDesktop|telegram-desktop|Telegram)$" },
+    opacity = tostring(appearance.kitty_opacity or 1.0),
+})
+
+hl.window_rule({
+    name    = "steam-transparency",
+    match   = { class = "^(steam|Steam|steamwebhelper)$" },
+    opacity = tostring(appearance.kitty_opacity or 1.0),
+})
+
 hl.window_rule({
     name           = "kitty-no-maximize",
     match          = { class = "kitty" },
     suppress_event = "maximize fullscreen",
+})
+
+-- Live post-processing controlled by ~/.local/bin/dota-colors.
+-- A fullscreen-specific tag is required: the plugin deliberately drops ordinary
+-- window shaders when a game enters fullscreen.
+hl.window_rule({
+    name  = "dota2-live-filter",
+    match = { class = "dota2" },
+    tag   = "+shader_fullscreen:" .. os.getenv("HOME") .. "/.config/hypr/shaders/dota-warm.frag",
 })
 
 
@@ -115,6 +144,7 @@ hl.config({
         sensitivity  = 0,
         kb_layout    = keyboard.layout or "us",
         kb_variant   = keyboard.variant or "",
+        kb_options   = keyboard.options or "",
     },
 })
 
@@ -174,6 +204,17 @@ hl.config({
 
 local mainMod = "SUPER"
 
+-- Hardware media keys.
+-- Keep these local bindings: the shell does not define them by default.
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"))
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"))
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("pactl set-sink-mute @DEFAULT_SINK@ toggle"))
+hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("pactl set-source-mute @DEFAULT_SOURCE@ toggle"))
+-- nvidia_wmi_ec_backlight reports a successful write without changing this
+-- NVIDIA-connected panel. winter-brightness applies the working gamma dimmer.
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("$HOME/.local/bin/winter-brightness up"))
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("$HOME/.local/bin/winter-brightness down"))
+
 hl.bind("SUPER + W", hl.dsp.global("quickshell:toggleWallpaperPicker")) -- @kb:wallpaper_picker
 
 -- Workspaces 
@@ -202,9 +243,13 @@ hl.bind("SUPER + SHIFT + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + Q", hl.dsp.exec_cmd("kitty")) -- @kb:launch_terminal
 hl.bind("SUPER + C", hl.dsp.window.close()) -- @kb:close_window
 hl.bind("SUPER + F", hl.dsp.exec_cmd('grim -g "$(slurp)"')) -- @kb:screenshot
+hl.bind("SUPER + SHIFT + F", hl.dsp.exec_cmd("hyprctl dispatch fullscreen")) -- @kb:fullscreen_toggle
 
 hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" })) -- @kb:float_toggle
 hl.bind("SUPER + D", hl.dsp.exec_cmd("python3 ~/.config/hypr/scripts/floating_tile_toggle.py")) -- @kb:float_tile_toggle
+
+-- Physical I / Ukrainian ш: center the canvas in either keyboard layout.
+hl.bind("SUPER + code:31", hl.dsp.exec_cmd("python3 ~/.config/hypr/scripts/center_windows.py")) -- @kb:center_canvas
 
 hl.bind("SUPER + left",  hl.dsp.exec_cmd("python3 ~/.config/hypr/scripts/navigate_windows.py left")) -- @kb:nav_left
 hl.bind("SUPER + right", hl.dsp.exec_cmd("python3 ~/.config/hypr/scripts/navigate_windows.py right")) -- @kb:nav_right

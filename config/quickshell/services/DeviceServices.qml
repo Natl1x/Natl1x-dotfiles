@@ -24,7 +24,12 @@ NotificationServices {
         command: ["bash", "-c",
         "read -r V; " +
         "LOG=\"$HOME/.cache/qs-brightness.log\"; " +
-        "if command -v brightnessctl >/dev/null 2>&1 && ls /sys/class/backlight/*/brightness >/dev/null 2>&1; then " +
+        // nvidia_wmi_ec_backlight accepts writes on this laptop but does not
+        // change the panel. Prefer the software dimmer which actually drives
+        // the NVIDIA-connected eDP display.
+        "if [ -x \"$HOME/.local/bin/winter-brightness\" ]; then " +
+        "  \"$HOME/.local/bin/winter-brightness\" set \"$V\" >\"$LOG\" 2>&1 || echo \"[winter-brightness failed, see $LOG]\" >&2; " +
+        "elif command -v brightnessctl >/dev/null 2>&1 && ls /sys/class/backlight/*/brightness >/dev/null 2>&1; then " +
         "  brightnessctl set \"${V}%\" >\"$LOG\" 2>&1 || echo \"[brightnessctl fallo, ver $LOG]\" >&2; " +
         "elif command -v ddcutil >/dev/null 2>&1; then " +
         "  BF=\"$HOME/.cache/qs-ddc-bus\"; BUS=$(cat \"$BF\" 2>/dev/null); " +
@@ -210,7 +215,9 @@ NotificationServices {
     Process {
         id: brightnessReadProcess
         command: ["bash", "-c",
-        "if command -v brightnessctl >/dev/null 2>&1 && ls /sys/class/backlight/*/brightness >/dev/null 2>&1; then " +
+        "if [ -x \"$HOME/.local/bin/winter-brightness\" ]; then " +
+        "  \"$HOME/.local/bin/winter-brightness\" get | awk '{ print $1 \" 100\" }'; " +
+        "elif command -v brightnessctl >/dev/null 2>&1 && ls /sys/class/backlight/*/brightness >/dev/null 2>&1; then " +
         "  echo \"$(brightnessctl get) $(brightnessctl max)\"; " +
         "elif command -v ddcutil >/dev/null 2>&1; then " +
         "  BF=\"$HOME/.cache/qs-ddc-bus\"; BUS=$(cat \"$BF\" 2>/dev/null); " +

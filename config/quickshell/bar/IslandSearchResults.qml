@@ -12,7 +12,10 @@ Item {
     id: islandSearchResultsRow
     property bool isOpen: unifiedFrame.islandMode && globalState.islandSearchOpen
     property bool clickGuard: false
-    Component.onCompleted: unifiedFrame.islandSearchResultsItem = islandSearchResultsRow
+    Component.onCompleted: {
+        unifiedFrame.islandSearchResultsItem = islandSearchResultsRow
+        unifiedFrame.islandSearchFieldHolder = islandVSearchHolder
+    }
     Layout.preferredWidth: unifiedFrame.barVertical ? unifiedFrame.vSearchPanelW : (topBarMainRow ? topBarMainRow.width : 0)
     Layout.alignment: Qt.AlignHCenter
     // Height follows unifiedFrame.topH so results reveal exactly as the island grows
@@ -52,6 +55,12 @@ Item {
         x: 6; y: 6
         width: parent.width - 12
         height: unifiedFrame.vSearchFieldH - 8
+    }
+    Component.onDestruction: {
+        if (unifiedFrame.islandSearchResultsItem === islandSearchResultsRow)
+            unifiedFrame.islandSearchResultsItem = null
+        if (unifiedFrame.islandSearchFieldHolder === islandVSearchHolder)
+            unifiedFrame.islandSearchFieldHolder = null
     }
 
     Rectangle {

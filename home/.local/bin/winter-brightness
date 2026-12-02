@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Software brightness for the NVIDIA-connected internal panel."""
+import fcntl, json, os, subprocess, sys
+from pathlib import Path
+STATE=Path.home()/'.local/state/winter-brightness'
+STATE.mkdir(parents=True,exist_ok=True)
+PREF=STATE/'level'
+def read():
+    try:return max(10,min(100,int(PREF.read_text())))
+    except (OSError,ValueError):return 60
+action=sys.argv[1] if len(sys.argv)>1 else 'get'
+if action=='serve':
+    level=read()/100
+    os.execvp('gammastep',['gammastep','-m','wayland:output=eDP-1','-l','0:0','-t','6500:6500','-b',f'{level}:{level}','-r'])
+elif action=='get':print(read())
+elif action=='status':
+    print(json.dumps({'text':f'☀ {read()}%','tooltip':'Яскравість зображення · натисни або прокрути\nПрограмне затемнення екрана NVIDIA'},ensure_ascii=False))
+else:
+    with (STATE/'lock').open('w') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        value=read()+5 if action=='up' else read()-5 if action=='down' else int(sys.argv[2]) if action=='set' else None
+        if value is None:raise SystemExit('Use get, status, up, down, set VALUE or serve')
+        value=max(10,min(100,value))
+        tmp=PREF.with_suffix('.tmp');tmp.write_text(str(value));tmp.replace(PREF)
+        subprocess.run(['systemctl','--user','restart','--no-block','winter-brightness.service'],check=True)

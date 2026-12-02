@@ -25,7 +25,7 @@ Rectangle {
 
     function placeInput() {
         var vert = unifiedFrame.barVertical;
-        var holder = !vert ? null : (unifiedFrame.islandMode ? islandVSearchHolder : notchSearchPopup.notchVSearchHolder);
+        var holder = !vert ? null : (unifiedFrame.islandMode ? unifiedFrame.islandSearchFieldHolder : notchSearchPopup.notchVSearchHolder);
         if (vert && holder) {
             if (vSearchField.parent !== holder) vSearchField.parent = holder;
             if (topSearchInputHome.topSearchInput.parent !== vSearchFieldSlot) topSearchInputHome.topSearchInput.parent = vSearchFieldSlot;
